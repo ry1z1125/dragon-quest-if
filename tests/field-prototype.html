@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>DRAGON QUEST IF | Field prototype</title>
+<style>
+:root {color-scheme:dark; --ink:#090e14; --line:rgba(255,255,255,.88); }
+* {box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:none;}
+html,body {margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#10171c;color:#fff;font-family:monospace,system-ui,sans-serif;}
+button {font:inherit;color:inherit;cursor:pointer;}
+#app {position:relative;display:grid;grid-template-rows:minmax(0,62fr) minmax(0,38fr);width:100%;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;}
+#field {position:relative;min-width:0;min-height:0;overflow:hidden;background:#6e9a50;}
+canvas {position:absolute;left:0;top:0;image-rendering:crisp-edges;image-rendering:pixelated;}
+.window {background:rgba(7,10,14,.90);border:1px solid var(--line);border-radius:3px;box-shadow:0 2px 0 rgba(0,0,0,.35),inset 0 0 0 2px rgba(255,255,255,.06);}
+#debug {position:absolute;top:10px;left:10px;padding:7px 9px;font-size:10px;line-height:1.55;pointer-events:none;}
+#debug[hidden] {display:none;}
+#top-ui {position:absolute;top:10px;right:10px;display:flex;gap:6px;}
+#top-ui button {font-size:12px;padding:9px 10px;}
+button:active {filter:brightness(1.4);}
+#message {position:absolute;bottom:12px;left:12px;right:12px;padding:13px;font-size:13px;line-height:1.65;}
+#controls {position:relative;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 18% 12%,#283a3e,#121b24 75%);border-top:2px solid #080e14;}
+#dpad {position:absolute;left:5%;top:50%;transform:translateY(-50%);width:min(47vw,190px,30dvh);aspect-ratio:1;border-radius:50%;cursor:pointer;}
+#dpad svg {display:block;width:100%;height:100%;pointer-events:none;}
+.arrow {fill:rgba(244,249,255,.85);}
+.arrow.active {fill:#ffdd86;}
+#buttons {position:absolute;right:7%;top:50%;transform:translateY(-50%);display:grid;gap:12px;justify-items:center;}
+.round {display:flex;flex-direction:column;align-items:center;justify-content:center;aspect-ratio:1;background:rgba(187,207,219,.18);border:1px solid rgba(239,245,255,.67);border-radius:50%;box-shadow:0 4px 0 rgba(0,0,0,.22);}
+#action {width:min(25vw,96px,15dvh);}
+#action strong {font-size:25px;line-height:1.1;}
+#action small {font-size:10px;margin-top:4px;}
+#run {width:min(18vw,66px,11dvh);font-size:12px;font-weight:bold;}
+#run[aria-pressed="true"] {background:rgba(195,151,52,.55);border-color:#ffe1a0;color:#fff1c5;}
+#overlay {position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62);padding:20px calc(20px + env(safe-area-inset-right)) 20px calc(20px + env(safe-area-inset-left));z-index:20;}
+#overlay.open {display:flex;}
+.dialog {width:min(100%,340px);padding:20px;max-height:90%;overflow:auto;}
+.dialog h2 {margin:0 0 14px;font-size:18px;}
+.dialog p {font-size:12px;line-height:1.65;}
+.dialog button {display:block;width:100%;margin:7px 0;padding:12px;text-align:left;background:#121820;border:1px solid #c7cdd1;border-radius:2px;}
+@media (orientation:landscape) {
+  #app {grid-template-rows:minmax(0,1fr);}
+  #controls {position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:none;border:0;pointer-events:none;}
+  #dpad {pointer-events:auto;top:auto;bottom:5%;transform:none;width:min(25vw,39dvh,190px);}
+  #buttons {pointer-events:auto;top:auto;bottom:5%;transform:none;gap:8px;}
+  #message {left:25%;right:25%;}
+}
+</style>
+</head>
+<body>
+<main id="app">
+  <section id="field" aria-label="フィールド">
+    <canvas id="canvas"></canvas>
+    <div id="debug" class="window"></div>
+    <div id="top-ui">
+      <button class="window" data-action="menu">メニュー</button>
+      <button class="window" data-action="settings">設定</button>
+    </div>
+    <div id="message" class="window" role="status" hidden></div>
+  </section>
+  <section id="controls" aria-label="操作">
+    <div id="dpad" aria-label="十字キー">
+      <svg viewBox="0 0 180 180" aria-hidden="true">
+        <path d="M65 8H115V65H172V115H115V172H65V115H8V65H65Z" fill="rgba(173,194,207,.25)" stroke="rgba(240,247,255,.7)" stroke-width="2" stroke-linejoin="round"/>
+        <path id="arrow-UP" class="arrow" d="M77 40L90 23L103 40Z"/>
+        <path id="arrow-LEFT" class="arrow" d="M40 77L23 90L40 103Z"/>
+        <path id="arrow-RIGHT" class="arrow" d="M140 77L157 90L140 103Z"/>
+        <path id="arrow-DOWN" class="arrow" d="M77 140L90 157L103 140Z"/>
+        <circle cx="90" cy="90" r="15" fill="rgba(255,255,255,.09)"/>
+      </svg>
+    </div>
+    <div id="buttons">
+      <button id="run" class="round" data-action="run" aria-pressed="false">RUN</button>
+      <button id="action" class="round" data-action="interact"><strong>A</strong><small>調べる</small></button>
+    </div>
+  </section>
+  <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="dialog window">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-content"></div>
+      <button data-action="close">閉じる</button>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+
+// ===== 1. ゲーム設定 =====
+// 座標・速度はすべて等倍の論理ピクセル。表示倍率は整数。
+const C = {tile:16,sprite:32,scale:2,cols:64,rows:64,walk:64,run:112,
+  walkFPS:8,runFPS:13,turnDelay:130,party:true,debug:true};
+const DIR = {DOWN:[0,1],LEFT:[-1,0],RIGHT:[1,0],UP:[0,-1]};
+const ORDER = ["DOWN","LEFT","RIGHT","UP"];
+const T = {GRASS:0,ROAD:1,WATER:2,GRASS2:3,GRASS3:4};
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d",{alpha:false});
+const field = $("field"), dpad = $("dpad"), overlay = $("overlay");
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const keyOf = (x,y) => x+","+y;
+let runEnabled=false, paused=false, dialogType="", worldTime=0;
+let camera={x:0,y:0}, renderScale=C.scale;
+
+// ===== 2. 画像差し替え設定 =====
+// 空文字なら仮素材。URLはこのHTMLからの相対パスでも可。
+// 実画像のタイル座標 (col,row)、方向の行順、足元アンカーは実シートに合わせる。
+const PNG = {
+  tiles: {url:"", cells:{
+    [T.GRASS]:[0,0], [T.ROAD]:[1,0], [T.WATER]:[2,0],
+    [T.GRASS2]:[0,0], [T.GRASS3]:[0,0]
+  }},
+  player: {walkURL:"", runURL:"", rowOrder:["DOWN","LEFT","RIGHT","UP"],
+    anchor:[16,30], idleColumn:0, walkCycle:[1,0,2,0], runCycle:[0,1,2,3]},
+  // 例: 樹冠画像は複数タイル幅でも可。切り出し単位は16px。
+  // trunk/rock/sign は障害物、canopy は上層。offsetはタイル左上から。
+  objects: {url:"", cells:{
+    // trunk:{col:0,row:1,w:1,h:1,offset:[0,0]},
+    // canopy:{col:1,row:1,w:2,h:2,offset:[-8,-24]},
+    // rock:{col:3,row:1,w:1,h:1,offset:[0,0]},
+    // sign:{col:4,row:1,w:1,h:2,offset:[0,-16]},
+    // flower:{col:5,row:1,w:1,h:1,offset:[0,0]}
+  }}
+};
+const assets = {tiles:{},actors:[],objects:{}};
+function surface(w,h) {
+  const image=document.createElement("canvas"); image.width=w; image.height=h;
+  const g=image.getContext("2d"); g.imageSmoothingEnabled=false;
+  return {image,g};
+}
+function rect(g,color,x,y,w,h){g.fillStyle=color;g.fillRect(x,y,w,h);}
+function seeded(seed){
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+}
+function makeTile(kind){
+  const {image,g}=surface(16,16);
+  if(kind===T.ROAD){
+    rect(g,"#c9b78f",0,0,16,16);
+    rect(g,"#bba781",2,5,3,1); rect(g,"#d9c8a1",10,12,3,1);
+    rect(g,"#bba781",13,2,1,1);
+  }else if(kind===T.WATER){
+    rect(g,"#3a86a5",0,0,16,16);rect(g,"#4c9bb6",0,5,16,1);
+    rect(g,"#69b2c6",4,5,6,1);rect(g,"#337794",8,13,8,1);
+  }else {
+    rect(g,"#85ad60",0,0,16,16);
+    if(kind===T.GRASS2){
+      rect(g,"#6d994b",3,11,2,1);rect(g,"#6d994b",4,9,1,2);
+      rect(g,"#98bb70",12,3,2,1);
+    }else if(kind===T.GRASS3){
+      rect(g,"#719b50",10,6,1,3);rect(g,"#719b50",9,8,3,1);
+      rect(g,"#9bbd73",4,13,2,1);
+    }
+  }
+  return image;
+}
+for(const id of Object.values(T)) assets.tiles[id]=makeTile(id);
+
+// 32×32のオリジナル仮人物。足元基準(16,30)。
+const palettes=[
+  {hair:"#6d4933",shine:"#a2754b",coat:"#8caa58",trim:"#eee7c7"},
+  {hair:"#3e425b",shine:"#72748b",coat:"#547fa9",trim:"#d9e5eb"},
+  {hair:"#bc873e",shine:"#e6b968",coat:"#ad644e",trim:"#f0dac1"}
+];
+function characterFrame(dir,frame,running,p){
+  const {image,g}=surface(32,32);
+  const r=(c,x,y,w,h)=>rect(g,c,x,y,w,h);
+  const stride=running?[0,-2,0,2][frame]:[0,-1,1][frame];
+  const bob=running&&frame%2?-1:0;
+  const outline="#30302a",skin="#efc49a",shade="#c18b65";
+  r(outline,8,25+stride,7,5);r(outline,17,25-stride,7,5);
+  r("#69503a",9,26+stride,5,3);r("#69503a",18,26-stride,5,3);
+  r(outline,7,16+bob,18,12);r(p.trim,8,17+bob,16,9);
+  r("#4c6041",12,18+bob,9,10);r(p.coat,13,18+bob,7,8);
+  r(outline,5,19+bob,4,6);r(outline,23,19+bob,4,6);
+  r(skin,6,20+bob,3,4);r(skin,23,20+bob,3,4);
+  r(outline,7,2+bob,18,18);r(outline,5,5+bob,22,12);
+  r(p.hair,8,2+bob,16,16);r(p.hair,6,6+bob,20,11);
+  r(p.shine,9,3+bob,13,3);
+  if(dir==="UP"){r(p.hair,8,8+bob,16,12);r(p.shine,9,7+bob,3,8);r(outline,13,19+bob,6,3);}
+  else if(dir==="DOWN"){
+    r(skin,8,8+bob,16,11);r(shade,9,17+bob,14,2);
+    r(p.hair,9,6+bob,13,4);r(p.hair,8,8+bob,3,3);
+    r(outline,11,11+bob,2,4);r(outline,19,11+bob,2,4);
+    r(shade,15,16+bob,3,1);
+  }else{
+    const left=dir==="LEFT";r(skin,left?7:13,8+bob,12,11);
+    r(shade,left?8:14,17+bob,10,2);
+    r(p.hair,left?19:7,7+bob,6,12);r(outline,left?9:21,11+bob,2,4);
+  }
+  return image;
+}
+function makeActorArt(p){
+  const art={walk:{},run:{},anchor:[16,30],idleColumn:0,walkCycle:[1,0,2,0],runCycle:[0,1,2,3]};
+  for(const dir of ORDER){
+    art.walk[dir]=Array.from({length:3},(_,i)=>characterFrame(dir,i,false,p));
+    art.run[dir]=Array.from({length:4},(_,i)=>characterFrame(dir,i,true,p));
+  }
+  return art;
+}
+assets.actors=palettes.map(makeActorArt);
+
+// ===== 3. マップデータ（64×64のテストマップ） =====
+const rng=seeded(4815);
+const map=Array.from({length:C.rows},()=>Array.from({length:C.cols},()=>{
+  const r=rng();return r<.18?T.GRASS2:r<.31?T.GRASS3:T.GRASS;
+}));
+const obstacles=new Map(), flowers=[];
+const isGrass=t=>t===T.GRASS||t===T.GRASS2||t===T.GRASS3;
+function putObject(type,x,y){obstacles.set(keyOf(x,y),{type,x,y});}
+for(let y=0;y<C.rows;y++)for(let x=0;x<C.cols;x++){
+  if(x===27||x===28||y===27||y===28)map[y][x]=T.ROAD;
+}
+// 水辺（道路とは交差させない）
+for(let y=19;y<=25;y++)for(let x=33;x<=41;x++){
+  if((x===33||x===41)&&(y===19||y===25))continue;
+  map[y][x]=T.WATER;
+}
+for(let y=1;y<C.rows-1;y++)for(let x=1;x<C.cols-1;x++){
+  if(!isGrass(map[y][x]))continue;
+  if(Math.abs(x-28)<=2&&Math.abs(y-28)<=3)continue;
+  const r=rng();
+  if(r<.085&&!obstacles.has(keyOf(x-1,y))&&!obstacles.has(keyOf(x,y-1)))putObject("tree",x,y);
+  else if(r<.11)putObject("rock",x,y);
+  else if(r<.17)flowers.push({type:"flower",x,y});
+}
+// スタート付近で樹冠と衝突を試せる位置。
+putObject("tree",24,26);putObject("tree",26,24);putObject("sign",30,26);
+const canopyObjects=[...obstacles.values()].filter(o=>o.type==="tree").sort((a,b)=>a.y-b.y);
+function blocked(x,y){
+  return x<0||y<0||x>=C.cols||y>=C.rows||map[y][x]===T.WATER||obstacles.has(keyOf(x,y));
+}
+
+// ===== 4. 主人公・隊列 =====
+// 足元座標をタイル中心付近に固定し、1タイル内を時間補間。
+const foot=(x,y)=>({x:x*16+8,y:y*16+14});
+function actor(tx,ty,index,dir="UP"){
+  return {tx,ty,...foot(tx,ty),index,dir,running:false,moving:false,phase:0};
+}
+let player, followers, step=null;
+function resetParty(){
+  player=actor(28,28,0,"UP");
+  followers=[actor(28,29,1,"UP"),actor(28,30,2,"UP")];
+  step=null;worldTime=0;runEnabled=false;syncRun();clearInput();
+}
+function directionBetween(actor,target){
+  const dx=target.tx-actor.tx,dy=target.ty-actor.ty;
+  return dx>0?"RIGHT":dx<0?"LEFT":dy>0?"DOWN":dy<0?"UP":actor.dir;
+}
+function beginStep(dir){
+  player.dir=dir;
+  const [dx,dy]=DIR[dir],tx=player.tx+dx,ty=player.ty+dy;
+  if(blocked(tx,ty))return false;
+  const running=runEnabled||input.keys.has("Shift");
+  const actors=[player,...followers];
+  const targets=[{tx,ty},{tx:player.tx,ty:player.ty},{tx:followers[0].tx,ty:followers[0].ty}];
+  const motions=actors.map((a,i)=>{
+    const target=targets[i],to=foot(target.tx,target.ty);
+    a.dir=directionBetween(a,target);a.moving=true;a.running=running;
+    return {a,target,to,from:{x:a.x,y:a.y}};
+  });
+  step={elapsed:0,duration:C.tile/(running?C.run:C.walk),motions};
+  return true;
+}
+function updateMovement(dt,now){
+  let budget=dt;
+  for(let k=0;k<4;k++){
+    if(!step){
+      // タイル境界でのみ向き変更。短押しは移動せず、向きだけ変える。
+      if(input.turn){player.dir=input.turn;input.turn=null;}
+      const dir=input.dir&&now>=input.holdUntil?input.dir:input.queuedStep;
+      input.queuedStep=null;
+      if(!dir||!beginStep(dir)){for(const a of [player,...followers]){a.moving=false;a.phase=0;}return;}
+    }
+    const s=step,used=Math.min(budget,s.duration-s.elapsed);
+    s.elapsed+=used;budget-=used;
+    const t=clamp(s.elapsed/s.duration,0,1);
+    for(const m of s.motions){
+      m.a.x=m.from.x+(m.to.x-m.from.x)*t;
+      m.a.y=m.from.y+(m.to.y-m.from.y)*t;
+      m.a.phase+=used;
+      if(t>=1){m.a.tx=m.target.tx;m.a.ty=m.target.ty;m.a.x=m.to.x;m.a.y=m.to.y;m.a.moving=false;}
+    }
+    if(t<1)return;
+    step=null;
+    if(budget<=0)return;
+  }
+}
+
+// ===== 5. 入力（タッチID / キーボード / マウス） =====
+const input={dir:null,touchDir:null,mouseDir:null,touchId:null,
+  keys:new Set(),holdUntil:0,turn:null,queuedStep:null};
+const KEY={ArrowDown:"DOWN",ArrowUp:"UP",ArrowLeft:"LEFT",ArrowRight:"RIGHT",
+  s:"DOWN",w:"UP",a:"LEFT",d:"RIGHT"};
+const pressed=new Map();
+let mouseDown=false;
+function updateInput(){
+  const keyDir=[...input.keys].reverse().map(k=>KEY[k]).find(Boolean);
+  const next=input.touchDir||input.mouseDir||keyDir||null;
+  if(next===input.dir)return;
+  input.dir=next;
+  for(const dir of ORDER)$("arrow-"+dir).classList.toggle("active",dir===next);
+  if(!next)return; // 短押しで予約済みの向きは残す
+  input.queuedStep=null;input.turn=null;
+  const now=performance.now();
+  if(next!==player.dir){
+    input.holdUntil=now+C.turnDelay;
+    if(step)input.turn=next;else player.dir=next;
+  }else{
+    input.holdUntil=now;
+    if(!step)input.queuedStep=next; // 同方向の短押しは1マス
+  }
+}
+function touchDirection(x,y){
+  const b=dpad.getBoundingClientRect(),dx=x-b.left-b.width/2,dy=y-b.top-b.height/2;
+  if(Math.hypot(dx,dy)<b.width*.15)return null;
+  return Math.abs(dx)>Math.abs(dy)?(dx>0?"RIGHT":"LEFT"):(dy>0?"DOWN":"UP");
+}
+function clearInput(){
+  input.keys.clear();input.touchDir=null;input.mouseDir=null;input.touchId=null;
+  input.dir=null;input.turn=null;input.queuedStep=null;pressed.clear();mouseDown=false;
+  for(const dir of ORDER)$("arrow-"+dir).classList.remove("active");
+}
+document.addEventListener("touchstart",e=>{
+  let handled=false;
+  for(const t of e.changedTouches){
+    const el=t.target instanceof Element?t.target:null;
+    if(!el)continue;
+    const button=el.closest("[data-action]");
+    if(el.closest("#dpad")&&!paused&&input.touchId===null){
+      input.touchId=t.identifier;pressed.set(t.identifier,"dpad");
+      input.touchDir=touchDirection(t.clientX,t.clientY);updateInput();handled=true;
+    }else if(button){
+      pressed.set(t.identifier,button.dataset.action);handled=true;
+      dispatch(button.dataset.action);
+    }
+  }
+  // タッチボタンにクリックを二重発火させず、スクロールも抑止。
+  if(handled||e.touches.length>1)e.preventDefault();
+},{passive:false});
+document.addEventListener("touchmove",e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches)if(t.identifier===input.touchId){
+    input.touchDir=touchDirection(t.clientX,t.clientY);updateInput();
+  }
+},{passive:false});
+function release(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===input.touchId){input.touchId=null;input.touchDir=null;updateInput();}
+    pressed.delete(t.identifier);
+  }
+  if(e.cancelable)e.preventDefault();
+}
+document.addEventListener("touchend",release,{passive:false});
+document.addEventListener("touchcancel",release,{passive:false});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-action]");if(b)dispatch(b.dataset.action);
+});
+dpad.addEventListener("mousedown",e=>{
+  if(paused)return;e.preventDefault();mouseDown=true;
+  input.mouseDir=touchDirection(e.clientX,e.clientY);updateInput();
+});
+window.addEventListener("mousemove",e=>{if(mouseDown){input.mouseDir=touchDirection(e.clientX,e.clientY);updateInput();}});
+window.addEventListener("mouseup",()=>{if(mouseDown){mouseDown=false;input.mouseDir=null;updateInput();}});
+function keyName(e){return e.key.length===1?e.key.toLowerCase():e.key;}
+window.addEventListener("keydown",e=>{
+  const k=keyName(e);
+  if(KEY[k]||["Shift"," ","Enter","Escape"].includes(k))e.preventDefault();
+  if(k==="Escape"&&!e.repeat){paused?closeDialog():openDialog("menu");return;}
+  if(paused)return;
+  input.keys.add(k);updateInput();
+  if(!e.repeat&&(k===" "||k==="Enter"))interact();
+});
+window.addEventListener("keyup",e=>{input.keys.delete(keyName(e));updateInput();});
+window.addEventListener("blur",clearInput);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)clearInput();});
+for(const name of ["gesturestart","gesturechange","gestureend","dblclick","contextmenu"])
+  document.addEventListener(name,e=>e.preventDefault(),{passive:false});
+
+// ===== 6. 整数倍表示・中央カメラ =====
+function resize(){
+  const w=field.clientWidth,h=field.clientHeight;if(!w||!h)return;
+  renderScale=Math.max(C.scale,Math.ceil(w/(C.cols*16)),Math.ceil(h/(C.rows*16)));
+  canvas.width=Math.ceil(w/renderScale);canvas.height=Math.ceil(h/renderScale);
+  canvas.style.width=canvas.width*renderScale+"px";canvas.style.height=canvas.height*renderScale+"px";
+  ctx.imageSmoothingEnabled=false;
+}
+function updateCamera(){
+  // キャラクターの中心（足元から14px上）を画面中央に。
+  // 等倍ピクセルで丸めるため、ドットがにじまない。
+  camera.x=Math.round(clamp(player.x-canvas.width/2,0,Math.max(0,C.cols*16-canvas.width)));
+  camera.y=Math.round(clamp(player.y-14-canvas.height/2,0,Math.max(0,C.rows*16-canvas.height)));
+}
+window.addEventListener("resize",resize);
+window.visualViewport?.addEventListener("resize",resize);
+if("ResizeObserver" in window)new ResizeObserver(resize).observe(field);
+function box(color,x,y,w,h){rect(ctx,color,Math.round(x-camera.x),Math.round(y-camera.y),w,h);}
+function image(img,x,y){if(img)ctx.drawImage(img,Math.round(x-camera.x),Math.round(y-camera.y));}
+function shadow(x,y,rx,ry,alpha){
+  // 半透明のピクセル楕円。アンチエイリアスを使用しない。
+  for(let dy=-ry;dy<=ry;dy++){
+    const span=Math.floor(rx*Math.sqrt(Math.max(0,1-(dy/ry)**2)));
+    box("rgba(23,38,25,"+alpha+")",x-span,y+dy,span*2+1,1);
+  }
+}
+function visible(x,y,m=48){return x>=camera.x-m&&x<=camera.x+canvas.width+m&&y>=camera.y-m&&y<=camera.y+canvas.height+m;}
+function tilesInView(fn){
+  const sx=Math.max(0,Math.floor(camera.x/16)),sy=Math.max(0,Math.floor(camera.y/16));
+  const ex=Math.min(C.cols,Math.ceil((camera.x+canvas.width)/16)),ey=Math.min(C.rows,Math.ceil((camera.y+canvas.height)/16));
+  for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++)fn(x,y,map[y][x]);
+}
+function useObject(name,x,y){
+  const obj=assets.objects[name];if(!obj)return false;
+  image(obj.image,x+obj.offset[0],y+obj.offset[1]);return true;
+}
+
+// ===== 7. 6レイヤーの描画 =====
+function layerGround(){
+  rect(ctx,"#85ad60",0,0,canvas.width,canvas.height);
+  tilesInView((x,y,t)=>image(assets.tiles[t===T.ROAD?T.GRASS:t],x*16,y*16));
+}
+function layerRoad(){
+  tilesInView((x,y,t)=>{
+    if(t!==T.ROAD)return;const px=x*16,py=y*16;
+    image(assets.tiles[T.ROAD],px,py);
+    if(!PNG.tiles.url){
+      if(x>0&&map[y][x-1]!==T.ROAD)box("#aab077",px,py,1,16);
+      if(x<C.cols-1&&map[y][x+1]!==T.ROAD)box("#aab077",px+15,py,1,16);
+    }
+  });
+}
+function layerObstacles(){
+  for(const o of obstacles.values()){
+    const x=o.x*16,y=o.y*16;if(!visible(x,y))continue;
+    if(o.type==="tree"){
+      shadow(x+8,y+13,11,3,.22);
+      if(useObject("trunk",x,y))continue;
+      box("#564632",x+5,y-3,7,17);box("#956c48",x+6,y-3,4,15);
+      box("#bc9263",x+6,y-2,1,12);box("#604d32",x+3,y+11,11,3);
+    }else if(o.type==="rock"){
+      shadow(x+8,y+13,7,2,.20);
+      if(useObject("rock",x,y))continue;
+      box("#596364",x+1,y+8,14,6);box("#596364",x+3,y+4,10,10);
+      box("#929b97",x+3,y+5,10,5);box("#b6bdb1",x+4,y+4,6,3);box("#737e7c",x+10,y+8,4,5);
+    }else{
+      shadow(x+8,y+13,6,2,.20);
+      if(useObject("sign",x,y))continue;
+      box("#62472f",x+7,y+2,3,12);box("#523a27",x+1,y-4,14,10);
+      box("#d1ac70",x+2,y-3,12,8);box("#957545",x+4,y,8,1);box("#957545",x+4,y+2,6,1);
+    }
+  }
+}
+function layerActors(){
+  const list=C.party?[player,...followers]:[player];
+  list.sort((a,b)=>a.y-b.y||b.index-a.index);
+  for(const a of list){
+    shadow(a.x,a.y,9,3,.22);
+    const art=assets.actors[a.index],mode=a.moving&&a.running?"run":"walk";
+    const cycle=mode==="run"?art.runCycle:art.walkCycle;
+    const fps=mode==="run"?C.runFPS:C.walkFPS;
+    const column=a.moving?cycle[Math.floor(a.phase*fps)%cycle.length]:art.idleColumn;
+    image(art[mode][a.dir][column],a.x-art.anchor[0],a.y-art.anchor[1]);
+  }
+}
+function layerCanopy(){
+  // 樹冠の上側だけを人物より後に描く。裏に入った人物を隠す。
+  for(const o of canopyObjects){
+    const x=o.x*16,y=o.y*16;if(!visible(x,y))continue;
+    if(useObject("canopy",x,y))continue;
+    box("#315b39",x-7,y-19,30,19);box("#315b39",x-3,y-28,22,12);
+    box("#315b39",x-4,y-3,24,8);
+    box("#4b8243",x-5,y-21,26,17);box("#4b8243",x-1,y-26,18,10);
+    box("#609a50",x-2,y-25,16,10);box("#74ab60",x+1,y-23,10,4);
+    box("#578f48",x-5,y-14,9,8);box("#3e713d",x+11,y-9,10,8);
+    box("#3e713d",x+1,y-6,12,7);box("#5e984a",x+2,y-13,14,7);
+  }
+}
+function layerEnvironment(){
+  for(const o of flowers){
+    const x=o.x*16,y=o.y*16;if(!visible(x,y,16))continue;
+    if(useObject("flower",x,y))continue;
+    box("#527f45",x+7,y+9,1,4);box("#e9e4cc",x+5,y+7,5,2);box("#e9cc71",x+7,y+6,1,4);
+  }
+  if(!PNG.tiles.url){
+    const phase=Math.floor(worldTime*3)%4;
+    tilesInView((x,y,t)=>{
+      if(t===T.WATER&&(x+y)%3===0)box("#83c4cf",x*16+2+phase,y*16+9,5,1);
+    });
+  }
+}
+function render(){
+  ctx.imageSmoothingEnabled=false;
+  layerGround();layerRoad();layerObstacles();layerActors();layerCanopy();layerEnvironment();
+}
+
+// ===== 8. PNGローダー =====
+async function loadImage(url){
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("画像を読めません: "+url));img.src=url;});
+  return img;
+}
+function cut(img,x,y,w,h){
+  if(x<0||y<0||w<=0||h<=0||x+w>img.naturalWidth||y+h>img.naturalHeight)throw Error("画像切り出し範囲が不正");
+  const s=surface(w,h);s.g.drawImage(img,x,y,w,h,0,0,w,h);return s.image;
+}
+async function loadTiles(url,cells){
+  const img=await loadImage(url),result={};
+  for(const [id,xy] of Object.entries(cells))result[id]=cut(img,xy[0]*16,xy[1]*16,16,16);
+  Object.assign(assets.tiles,result);
+}
+async function loadSheet(url,mode,rowOrder){
+  const columns=mode==="run"?4:3,img=await loadImage(url);
+  if(img.naturalWidth!==columns*32||img.naturalHeight!==128)throw Error(mode+"シートは"+columns*32+"×128pxが必要");
+  if(rowOrder.length!==4||new Set(rowOrder).size!==4||rowOrder.some(d=>!DIR[d]))throw Error("方向の行順が不正");
+  const frames={};
+  rowOrder.forEach((d,row)=>frames[d]=Array.from({length:columns},(_,col)=>cut(img,col*32,row*32,32,32)));
+  return frames;
+}
+async function loadActor(index,spec){
+  const art={...assets.actors[index]};
+  if(spec.walkURL)art.walk=await loadSheet(spec.walkURL,"walk",spec.rowOrder||ORDER);
+  if(spec.runURL)art.run=await loadSheet(spec.runURL,"run",spec.rowOrder||ORDER);
+  for(const key of ["anchor","idleColumn","walkCycle","runCycle"])if(spec[key]!==undefined)art[key]=spec[key];
+  assets.actors[index]=art;
+}
+async function loadObjects(url,cells){
+  const img=await loadImage(url),result={};
+  for(const [name,c] of Object.entries(cells)){
+    result[name]={image:cut(img,c.col*16,c.row*16,c.w*16,c.h*16),offset:c.offset||[0,0]};
+  }
+  Object.assign(assets.objects,result);
+}
+async function applyPNG(){
+  const jobs=[];
+  if(PNG.tiles.url)jobs.push(loadTiles(PNG.tiles.url,PNG.tiles.cells));
+  if(PNG.player.walkURL||PNG.player.runURL)jobs.push(loadActor(0,PNG.player));
+  if(PNG.objects.url)jobs.push(loadObjects(PNG.objects.url,PNG.objects.cells));
+  const results=await Promise.allSettled(jobs);
+  if(results.some(r=>r.status==="rejected")){
+    console.warn("素材の読み込みに失敗",results);
+    showMessage("一部の素材を読み込めません。仮素材で続行します。");
+  }
+}
+
+// ===== 9. JRPG風のウィンドウ =====
+let messageTimer;
+function showMessage(text){
+  clearTimeout(messageTimer);$("message").textContent=text;$("message").hidden=false;
+  messageTimer=setTimeout(()=>$("message").hidden=true,2800);
+}
+function interact(){
+  if(paused)return;
+  if(!$("message").hidden){$("message").hidden=true;return;}
+  // 移動中にもボタンは反応する。判定基準は現在確定しているタイル。
+  const [dx,dy]=DIR[player.dir],x=player.tx+dx,y=player.ty+dy;
+  const obj=obstacles.get(keyOf(x,y));
+  const follower=C.party&&followers.some(a=>a.tx===x&&a.ty===y);
+  if(follower)showMessage("仲間：さあ、先へ進もう！");
+  else if(obj?.type==="sign")showMessage("看板：ここは旅立ちの野原。道をたどって進もう。");
+  else if(obj?.type==="tree")showMessage("大きな木が生えている。");
+  else if(obj?.type==="rock")showMessage("頑丈そうな岩だ。");
+  else if(map[y]?.[x]===T.WATER)showMessage("澄んだ水が広がっている。");
+  else showMessage("特に何も見つからなかった。");
+}
+function syncRun(){$("run").setAttribute("aria-pressed",String(runEnabled));$("run").textContent=runEnabled?"RUN ON":"RUN";}
+function openDialog(type){
+  paused=true;clearInput();dialogType=type;
+  $("dialog-title").textContent=type==="menu"?"メニュー":"設定";
+  $("dialog-content").innerHTML=type==="menu"?
+    '<p>現在地：'+player.tx+', '+player.ty+'</p><button data-action="party">仲間の隊列：'+(C.party?"ON":"OFF")+'</button><button data-action="reset">初期位置に戻る</button>':
+    '<button data-action="scale">描画倍率：'+C.scale+'倍</button><button data-action="debug">座標表示：'+(C.debug?"ON":"OFF")+'</button><p>PC：矢印キー / WASDで移動<br>Shift：走行　Enter / Space：調べる</p>';
+  overlay.classList.add("open");
+}
+function closeDialog(){overlay.classList.remove("open");paused=false;dialogType="";clearInput();}
+function dispatch(action){
+  if(action==="close"){closeDialog();return;}
+  if(action==="menu"||action==="settings"){if(!paused)openDialog(action);return;}
+  if(paused){
+    if(action==="party"){C.party=!C.party;openDialog("menu");}
+    if(action==="scale"){C.scale=C.scale===2?3:2;resize();openDialog("settings");}
+    if(action==="debug"){C.debug=!C.debug;$("debug").hidden=!C.debug;openDialog("settings");}
+    if(action==="reset"){resetParty();closeDialog();}
+    return;
+  }
+  if(action==="run"){runEnabled=!runEnabled;syncRun();}
+  if(action==="interact")interact();
+}
+
+// ===== 10. 起動・ループ =====
+resetParty();resize();updateCamera();render();
+applyPNG();
+let previous=performance.now(),debugTimer=0;
+function loop(now){
+  const dt=clamp((now-previous)/1000,0,.05);previous=now;
+  if(!paused){worldTime+=dt;updateMovement(dt,now);}
+  updateCamera();render();debugTimer+=dt;
+  if(debugTimer>=.12){
+    debugTimer=0;
+    $("debug").innerHTML="X:"+player.tx+" Y:"+player.ty+"<br>"+player.dir+" / "+(runEnabled||input.keys.has("Shift")?"RUN":"WALK")+" / "+renderScale+"×";
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+// 将来の素材導入・動作確認に使える公開インターフェース。
+window.DQIF={
+  loadTiles,loadActor,loadObjects,
+  state:()=>({player:{...player},followers:followers.map(a=>({...a})),camera:{...camera},party:C.party,run:runEnabled,scale:renderScale,paused, moving:!!step})
+};
+</script>
+</body>
+</html>
